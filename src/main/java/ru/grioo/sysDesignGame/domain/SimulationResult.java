@@ -11,4 +11,7 @@ public record SimulationResult(
         double p99LatencyMs,
         List<TimeBucket> timeline
 ) {
+    public SimulationResult {
+        timeline = List.copyOf(timeline);
+    }
 }
