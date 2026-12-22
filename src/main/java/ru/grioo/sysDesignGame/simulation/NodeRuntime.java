@@ -47,4 +47,8 @@ public class NodeRuntime {
         }
         return next;
     }
+
+    public NodeConfig getConfig() {
+        return config;
+    }
 }
