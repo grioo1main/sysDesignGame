@@ -1,14 +1,23 @@
 package ru.grioo.sysDesignGame.domain;
 
-public record DataBaseConfig(
+public record DatabaseConfig(
         String id,
         int maxConcurrency,
         int maxQueueSize,
         long baseProcessingTimeUs,
         boolean indexed
 ) implements NodeConfig {
+    @Override
+    public long processingTimeUs(RequestType type) {
+        if (!indexed) {
+            return baseProcessingTimeUs;
+        }
+        return type == RequestType.READ
+                ? Math.max(1L, baseProcessingTimeUs / 2)
+                : (long) (baseProcessingTimeUs * 1.3);
+    }
 
-    public DataBaseConfig {
+    public DatabaseConfig {
         if (id == null || id.isBlank()) {
             throw new IllegalArgumentException("id must not be null or blank");
         }

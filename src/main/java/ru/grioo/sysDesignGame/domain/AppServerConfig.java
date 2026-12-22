@@ -6,6 +6,11 @@ public record AppServerConfig(
         int maxQueueSize,
         long baseProcessingTimeUs
 ) implements NodeConfig {
+    @Override
+    public long processingTimeUs(RequestType type) {
+        return baseProcessingTimeUs;
+    }
+
 
     public AppServerConfig {
         if (id == null || id.isBlank()) {
