@@ -20,14 +20,10 @@ public class SimulationEngine {
         long completedRequests = 0;
         long droppedRequests = 0;
 
-
         long durationUs = level.durationUs();
-        long bucketSizeUs = level.bucketSizeUs();
         double readRatio = level.readRatio();
 
-        int bucketCount = (int) Math.ceilDiv(durationUs, bucketSizeUs);
-        MetricsController metrics = new MetricsController(bucketCount);
-
+        MetricsCollector metrics = new MetricsCollector(durationUs, level.bucketSizeUs());
 
         // Затравка: первый внешний запрос
         long firstTimeUs = nextInterArrivalUs(random, level.rps());
@@ -38,9 +34,6 @@ public class SimulationEngine {
 
         while (!queue.isEmpty()) {
             SimEvent event = queue.poll();
-            if (event == null) {
-                break;
-            }
 
             switch (event.type()) {
                 case EXTERNAL_ARRIVAL -> {
@@ -58,9 +51,11 @@ public class SimulationEngine {
                     if (app.tryStartProcessing()) {
                         long finishTimeUs = event.timeUs() + appConfig.processingTimeUs(current.type());
                         queue.add(new SimEvent(finishTimeUs, sequence++, EventType.NODE_ARRIVAL, dbConfig.id(), current));
-                    } else if (!app.tryEnqueue(current)) {
+                    } else if (app.tryEnqueue(current)) {
+                        metrics.recordQueueDepth(event.timeUs(), app.queueDepth() + db.queueDepth());
+                    } else {
                         droppedRequests++;
-                        metrics.recordDrop(event.timeUs(), bucketSizeUs, app.queueDepth() + db.queueDepth());
+                        metrics.recordDrop(event.timeUs(), app.queueDepth() + db.queueDepth());
                     }
                 }
 
@@ -77,9 +72,11 @@ public class SimulationEngine {
                     if (db.tryStartProcessing()) {
                         long finishTimeUs = event.timeUs() + dbConfig.processingTimeUs(current.type());
                         queue.add(new SimEvent(finishTimeUs, sequence++, EventType.PROCESSING_COMPLETE, dbConfig.id(), current));
-                    } else if (!db.tryEnqueue(current)) {
+                    } else if (db.tryEnqueue(current)) {
+                        metrics.recordQueueDepth(event.timeUs(), app.queueDepth() + db.queueDepth());
+                    } else {
                         droppedRequests++;
-                        metrics.recordDrop(event.timeUs(), bucketSizeUs, app.queueDepth() + db.queueDepth());
+                        metrics.recordDrop(event.timeUs(), app.queueDepth() + db.queueDepth());
                     }
                 }
 
@@ -95,14 +92,12 @@ public class SimulationEngine {
                     SimRequest current = event.request();
                     long latencyUs = event.timeUs() - current.createdAtUs();
                     completedRequests++;
-                    metrics.addLatencyUs(latencyUs);
-                    metrics.recordSuccess(event.timeUs(), bucketSizeUs, latencyUs, app.queueDepth() + db.queueDepth());
+                    metrics.recordSuccess(event.timeUs(), latencyUs, app.queueDepth() + db.queueDepth());
                 }
             }
         }
-        SimulationResult result = metrics.mainLoop(bucketSizeUs, durationUs, totalRequests, completedRequests, droppedRequests);
-        return result;
 
+        return metrics.buildResult(totalRequests, completedRequests, droppedRequests);
     }
 
     private SimRequest createRequest(long timeUs, long id, Random random, double readRatio) {
@@ -111,10 +106,8 @@ public class SimulationEngine {
     }
 
     private long nextInterArrivalUs(Random random, double rps) {
-        double u = Math.max(1e-12, 1.0 - random.nextDouble());
+        double u = 1.0 - random.nextDouble();
         double seconds = -Math.log(u) / rps;
         return Math.max(1L, (long) (seconds * 1_000_000.0));
     }
-
-
 }
