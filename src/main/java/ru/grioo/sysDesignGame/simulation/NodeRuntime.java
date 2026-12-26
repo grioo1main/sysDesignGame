@@ -9,7 +9,7 @@ import java.util.Objects;
 
 public class NodeRuntime {
     private final NodeConfig config;
-    private int busyWorkers = 0;
+    private int busyWorkers;
     private final Deque<SimRequest> queue = new ArrayDeque<>();
 
     public NodeRuntime(NodeConfig config) {
