@@ -34,6 +34,10 @@ public class Topology {
         }
         return node;
     }
+    public Map<String, NodeConfig> getNodes() {
+        return nodes;
+    }
+
     public List<String> nextNodes(String nodeId, String port) {
         if (nodeId == null || nodeId.isBlank()) {
             throw new IllegalArgumentException("nodeId must not be null or blank");
@@ -45,13 +49,7 @@ public class Topology {
         if (ports == null) {
             throw new IllegalArgumentException("node '" + nodeId + "' not found");
         }
-
-        List<String> nodes = ports.get(port);
-        if (nodes == null) {
-            throw new IllegalArgumentException(
-                    "port '" + port + "' not found for node '" + nodeId + "'");
-        }
-        return List.copyOf(nodes);
+        return ports.getOrDefault(port, List.of());
     }
 
 
