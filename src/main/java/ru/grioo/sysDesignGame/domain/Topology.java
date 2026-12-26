@@ -23,6 +23,38 @@ public class Topology {
     private final Map<String, NodeConfig> nodes;
     private final Map<String, Map<String, List<String>>> adjacency;
 
+    public String getEntryNodeId() {
+        return entryNodeId;
+    }
+
+    public NodeConfig getNode(String nodeId) {
+        NodeConfig node = nodes.get(nodeId);
+        if (node == null) {
+            throw new IllegalArgumentException("Node " + nodeId + " not found");
+        }
+        return node;
+    }
+    public List<String> nextNodes(String nodeId, String port) {
+        if (nodeId == null || nodeId.isBlank()) {
+            throw new IllegalArgumentException("nodeId must not be null or blank");
+        }
+        if (port == null || port.isBlank()) {
+            throw new IllegalArgumentException("port must not be null or blank");
+        }
+        Map<String, List<String>> ports = adjacency.get(nodeId);
+        if (ports == null) {
+            throw new IllegalArgumentException("node '" + nodeId + "' not found");
+        }
+
+        List<String> nodes = ports.get(port);
+        if (nodes == null) {
+            throw new IllegalArgumentException(
+                    "port '" + port + "' not found for node '" + nodeId + "'");
+        }
+        return List.copyOf(nodes);
+    }
+
+
     public Topology(String entryNodeId, List<NodeConfig> nodes, List<Edge> edges) {
         if (nodes == null || nodes.isEmpty()) {
             throw new IllegalArgumentException("nodes must not be null or empty");
