@@ -4,15 +4,19 @@ import org.junit.jupiter.api.Test;
 import ru.grioo.sysDesignGame.domain.*;
 
 import java.util.List;
+import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class TopologyTest {
 
+    /**
+     * Узел-заглушка: для проверки валидации топологии важны только id и лимиты.
+     */
     private record StubNode(String id) implements NodeConfig {
         @Override public int maxConcurrency() { return 1; }
         @Override public int maxQueueSize() { return 10; }
-        @Override public long processingTimeUs(RequestType type) { return 1000L; }
+        @Override public NodeOutcome decide(SimRequest request, Random random) { return NodeOutcome.of(1000L); }
     }
 
     @Test
@@ -97,6 +101,29 @@ class TopologyTest {
                         List.of(new StubNode("a"), new StubNode("b"), new StubNode("c")),
                         List.of(new Edge("a", "b"), new Edge("b", "c"), new Edge("c", "a"))
                 ));
+    }
+
+    @Test
+    void rejectsNodeUnreachableFromEntry() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new Topology(
+                        "a",
+                        List.of(new StubNode("a"), new StubNode("b"), new StubNode("orphan")),
+                        List.of(new Edge("a", "b"))
+                ));
+    }
+
+    @Test
+    void reportsWhetherNodeHasOutgoingEdges() {
+        Topology topology = new Topology(
+                "app",
+                List.of(new StubNode("app"), new StubNode("db")),
+                List.of(new Edge("app", "db"))
+        );
+
+        assertTrue(topology.hasOutgoingEdges("app"));
+        assertFalse(topology.hasOutgoingEdges("db"));
+        assertThrows(IllegalArgumentException.class, () -> topology.hasOutgoingEdges("ghost"));
     }
 
     @Test

@@ -51,6 +51,12 @@ The project is currently an engine-first prototype. Its domain model and discret
 | **Node runtime** | Each node has a concurrency limit, a bounded FIFO queue, and request processing time. Requests are dropped when both processing slots and queue capacity are exhausted. |
 | **Application server** | Configurable worker count, queue size, and base processing latency. |
 | **Database** | Supports the same capacity controls plus indexing. Indexing halves read processing time but increases write processing time by 30%. |
+| **Cache** | Probabilistic hit/miss via a seeded RNG. A hit completes the request at the cache; a miss is routed through the `MISS` port (typically to the database). |
+| **Load balancer** | Almost zero processing cost; distributes requests round-robin among the targets of its `OUT` port. |
+| **DAG routing** | Completed requests follow ports: explicit node outcome first, then request type (`READ`/`WRITE`), then `OUT`. Leaf nodes complete requests; missing ports are reported as `NO_ROUTE` drops. |
+| **Drop reasons & node breakdown** | Drops are split into `QUEUE_FULL` and `NO_ROUTE`; timeline buckets carry per-node completions, drops and maximum queue depth. |
+| **Scenarios & evaluation** | A scenario combines a level, a topology and an SLO objective (p95 budget, drop-rate budget); the evaluator reports pass/fail with concrete reasons. |
+| **REST API** | `POST /api/simulations` accepts a JSON topology, level and optional objective; returns metrics and evaluation. |
 | **Metrics** | Total, completed, and dropped requests; p50, p95, and p99 latency; and a time-bucketed timeline with completions, drops, average latency, and maximum queue depth. |
 | **Reproducibility** | The same scenario and seed always produce the same result, making experiments directly comparable. |
 
@@ -74,13 +80,14 @@ flowchart LR
     M --> O["SimulationResult<br/>percentiles · drops · timeline"]
 ```
 
-The `Topology` model is a separate, validated design representation. It already supports general directed acyclic graphs with named ports; the current runner evaluates the app-server-to-database path and is ready to evolve into a general DAG execution engine.
+The `Topology` model is a validated directed acyclic graph with named ports. The runner executes the whole DAG: each completed node routes the request by port (request type first, then `OUT`), multiple targets on one port are load-balanced round-robin, and leaf nodes complete the request.
 
 ## Project Structure
 
 ```text
 src/main/java/ru/grioo/sysDesignGame/
-├── domain/          # Topology, nodes, workloads, edges, and result records
+├── api/             # REST controller and JSON DTOs
+├── domain/          # Topology, nodes, workloads, edges, objectives, and result records
 ├── simulation/      # Event queue, node runtimes, metrics, and simulation engine
 └── SysDesignGameApplication.java
 
@@ -109,7 +116,7 @@ src/test/java/ru/grioo/sysDesignGame/
 ./gradlew bootRun
 ```
 
-The project is currently focused on the simulation core. The Spring Boot application shell starts, but the playable interface and HTTP API are still on the roadmap. Today, scenarios are exercised through the Java model and test suite.
+The simulation core and a minimal REST API are in place. The interactive topology editor and metrics dashboard are still on the roadmap.
 
 ## Design Principles
 
@@ -127,10 +134,10 @@ The project is currently focused on the simulation core. The Spring Boot applica
 - [x] Queueing, overload drops, and read/write workloads
 - [x] Latency percentiles and time-bucketed metrics
 - [x] Deterministic seeded simulations
-- [ ] Connect general topology routing to the execution engine
-- [ ] Add cache, load balancer, and replicated database nodes
-- [ ] Define levels, objectives, and scoring
-- [ ] Expose scenario execution through a REST API
+- [x] Connect general topology routing to the execution engine
+- [x] Add cache, load balancer, and replicated database nodes (cache + load balancer configs; replicas via topology)
+- [x] Define levels, objectives, and scoring
+- [x] Expose scenario execution through a REST API
 - [ ] Build an interactive topology editor and metrics dashboard
 
 ## Contributing

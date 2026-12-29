@@ -38,6 +38,11 @@ public class Topology {
         return nodes;
     }
 
+    public boolean hasOutgoingEdges(String nodeId) {
+        Map<String, List<String>> ports = adjacencyFor(nodeId);
+        return !ports.isEmpty();
+    }
+
     public List<String> nextNodes(String nodeId, String port) {
         if (nodeId == null || nodeId.isBlank()) {
             throw new IllegalArgumentException("nodeId must not be null or blank");
@@ -45,11 +50,18 @@ public class Topology {
         if (port == null || port.isBlank()) {
             throw new IllegalArgumentException("port must not be null or blank");
         }
+        return adjacencyFor(nodeId).getOrDefault(port, List.of());
+    }
+
+    private Map<String, List<String>> adjacencyFor(String nodeId) {
+        if (nodeId == null || nodeId.isBlank()) {
+            throw new IllegalArgumentException("nodeId must not be null or blank");
+        }
         Map<String, List<String>> ports = adjacency.get(nodeId);
         if (ports == null) {
             throw new IllegalArgumentException("node '" + nodeId + "' not found");
         }
-        return ports.getOrDefault(port, List.of());
+        return ports;
     }
 
 
@@ -111,6 +123,7 @@ public class Topology {
         }
 
         detectCycles(adjacencyMap);
+        validateReachability(entryNodeId, nodeMap.keySet(), adjacencyMap);
 
         Map<String, Map<String, List<String>>> immutableAdjacency = new LinkedHashMap<>();
         for (Map.Entry<String, Map<String, List<String>>> nodeEntry : adjacencyMap.entrySet()) {
@@ -124,6 +137,43 @@ public class Topology {
         this.entryNodeId = entryNodeId;
         this.nodes = Collections.unmodifiableMap(nodeMap);
         this.adjacency = Collections.unmodifiableMap(immutableAdjacency);
+    }
+
+    /**
+     * Проверяет, что каждый узел достижим из входного. Узел, до которого нельзя дойти
+     * ни по одному порту, — почти всегда ошибка в схеме: он молча никогда не получит запросов
+     * и не повлияет на результат, но будет вводить игрока в заблуждение.
+     */
+    private static void validateReachability(String entryNodeId,
+                                             Set<String> nodeIds,
+                                             Map<String, Map<String, List<String>>> adjacency) {
+        Set<String> reachable = new HashSet<>();
+        Deque<String> stack = new ArrayDeque<>();
+        stack.push(entryNodeId);
+        while (!stack.isEmpty()) {
+            String node = stack.pop();
+            if (!reachable.add(node)) {
+                continue;
+            }
+            for (List<String> targets : adjacency.get(node).values()) {
+                for (String target : targets) {
+                    if (!reachable.contains(target)) {
+                        stack.push(target);
+                    }
+                }
+            }
+        }
+
+        List<String> unreachable = new ArrayList<>();
+        for (String id : nodeIds) {
+            if (!reachable.contains(id)) {
+                unreachable.add(id);
+            }
+        }
+        if (!unreachable.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Unreachable nodes from entry '" + entryNodeId + "': " + unreachable);
+        }
     }
 
     private static void detectCycles(Map<String, Map<String, List<String>>> adjacency) {
